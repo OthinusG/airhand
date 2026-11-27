@@ -32,15 +32,18 @@ function audioContext() {
 
 let support: Promise<boolean> | null = null;
 
-/** 本机能否解码 Opus（WebView2 自带软件解码器，正常都支持） */
+/** 本机能否解码 Opus：WebCodecs 不支持时由 Worker 里的 WASM 解码器顶上（见 audio-decoder.ts） */
 export function opusSupported(): Promise<boolean> {
   support ??= (async () => {
-    if (typeof AudioDecoder === "undefined") return false;
-    try {
-      return (await AudioDecoder.isConfigSupported(OPUS)).supported === true;
-    } catch {
-      return false;
+    if (typeof AudioDecoder !== "undefined") {
+      try {
+        if ((await AudioDecoder.isConfigSupported(OPUS)).supported === true) return true;
+      } catch {
+        // 当作不支持，交给 WASM
+      }
     }
+    // 构建里带着 WASM 解码器，只有连 WebAssembly 都没有时才真的放不了
+    return typeof WebAssembly !== "undefined";
   })();
   return support;
 }
